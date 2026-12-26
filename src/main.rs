@@ -9,7 +9,7 @@ use parsec_engine::{
     ctx::Ctx,
     ecs::{
         system::SystemTrigger,
-        world::{component::Component, fetch::Mut},
+        world::{component::Component, query::Mut},
     },
     error::{NoneToErr, SystemError},
     graphics::window::Window,
@@ -85,25 +85,25 @@ fn camera_controller(ctx: Ctx) -> Result<(), SystemError> {
         camera.vertical_fov = camera_controller.fov.to_radians();
         let rotation = Quat::from_euler(Vec3f::new(0.0, camera_controller.yaw, 0.0));
         let movement_speed = 5.0;
-        if input.keys.is_down("r") {
+        if input.keys.down("r") {
             transform.position += Vec3f::FORWARD * rotation * time.delta_time() * movement_speed;
         }
-        if input.keys.is_down("h") {
+        if input.keys.down("h") {
             transform.position += Vec3f::BACK * rotation * time.delta_time() * movement_speed;
         }
-        if input.keys.is_down("s") {
+        if input.keys.down("s") {
             transform.position += Vec3f::LEFT * rotation * time.delta_time() * movement_speed;
         }
-        if input.keys.is_down("t") {
+        if input.keys.down("t") {
             transform.position += Vec3f::RIGHT * rotation * time.delta_time() * movement_speed;
         }
-        if input.keys.is_down("a") {
+        if input.keys.down("a") {
             transform.position += Vec3f::UP * rotation * time.delta_time() * movement_speed;
         }
-        if input.keys.is_down("z") {
+        if input.keys.down("z") {
             transform.position += Vec3f::DOWN * rotation * time.delta_time() * movement_speed;
         }
-        if input.keys.is_pressed("c") {
+        if input.keys.pressed("c") {
             window.toggle_cursor_lock()?;
             window.toggle_cursor_visibility();
         }
@@ -111,7 +111,7 @@ fn camera_controller(ctx: Ctx) -> Result<(), SystemError> {
     Ok(())
 }
 
-pub fn prepare_app() -> Result<App, SystemError> {
+fn main() -> Result<(), SystemError> {
     let mut app = App::new();
     app.assets.add_source_file_handler::<VertexShaderFileHandler>();
     app.assets.add_source_file_handler::<FragmentShaderFileHandler>();
@@ -128,5 +128,5 @@ pub fn prepare_app() -> Result<App, SystemError> {
     app.systems.add_bundle(TimeBundle);
     app.systems.add(SystemTrigger::LateStart, game_startup);
     app.systems.add(SystemTrigger::Update, camera_controller);
-    Ok(app)
+    app.execute()
 }

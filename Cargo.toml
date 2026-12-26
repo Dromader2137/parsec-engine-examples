@@ -3,16 +3,7 @@ name = "parsec_engine_examples"
 version = "0.1.0" 
 edition = "2024"
 license = "MIT"
-default-run = "run"
 
 [dependencies]
 parsec_engine = { git = "https://github.com/Dromader2137/parsec-engine.git", branch = "dev" }
 parsec_engine_vulkan = { git = "https://github.com/Dromader2137/parsec-engine.git", branch = "dev" }
-
-[[bin]]
-name = "run"
-path = "src/bin/run.rs"
-
-[[bin]]
-name = "cook"
-path = "src/bin/cook.rs"
