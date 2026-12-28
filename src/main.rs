@@ -1,3 +1,7 @@
+#![feature(random)]
+
+use std::random::random;
+
 use parsec_engine::{
     app::App,
     assets::core::{
@@ -35,14 +39,15 @@ fn game_startup(ctx: Ctx) -> Result<(), SystemError> {
         Transform::new(Vec3f::BACK, Vec3f::ZERO, Quat::IDENTITY),
         CameraController { yaw: 0.0, target_yaw: 0.0, pitch: 0.0, target_pitch: 0.0, fov: 40.0 },
     ))?;
-    ctx.world.spawn((
-        Transform::new(Vec3f::ZERO, Vec3f::ONE, Quat::IDENTITY),
-        MeshRenderer::new(mesh_handle, material_handle),
-    ))?;
-    ctx.world.spawn((
-        Transform::new(Vec3f::ONE * 5.0, Vec3f::ONE * 0.3, Quat::IDENTITY),
-        MeshRenderer::new(mesh_handle, material_handle),
-    ))?;
+    for _ in 0..100 {
+        let x: f32 = (random::<u32>(..) % 100) as f32 / 10.0 - 5.0;
+        let y: f32 = (random::<u32>(..) % 100) as f32 / 10.0 - 5.0;
+        let z: f32 = (random::<u32>(..) % 100) as f32 / 10.0 - 5.0;
+        ctx.world.spawn((
+            Transform::new(Vec3f::new(x, y, z), Vec3f::ONE * 0.5, Quat::IDENTITY),
+            MeshRenderer::new(mesh_handle, material_handle),
+        ))?;
+    }
     ctx.world.spawn((
         Transform::new(Vec3f::ONE * 20.0, Vec3f::ONE, Quat::IDENTITY),
         Light::new(
@@ -69,6 +74,11 @@ fn camera_controller(ctx: Ctx) -> Result<(), SystemError> {
     let mut window = ctx.resources.get_mut::<Window>().to_err()?;
     let input = ctx.resources.get::<Input>().to_err()?;
     let time = ctx.resources.get::<Time>().to_err()?;
+
+    if input.keys.pressed("c") {
+        window.toggle_cursor_lock()?;
+        window.toggle_cursor_visibility();
+    }
 
     for (_, (transform, camera, camera_controller)) in cameras.iter() {
         let delta = input.mouse.positon_delta();
@@ -103,9 +113,66 @@ fn camera_controller(ctx: Ctx) -> Result<(), SystemError> {
         if input.keys.down("z") {
             transform.position += Vec3f::DOWN * rotation * time.delta_time() * movement_speed;
         }
-        if input.keys.pressed("c") {
-            window.toggle_cursor_lock()?;
-            window.toggle_cursor_visibility();
+    }
+    Ok(())
+}
+
+#[derive(Debug, Component)]
+struct Velocity {
+    v: Vec3f,
+}
+
+impl Velocity {
+    fn new(v: Vec3f) -> Self { Self { v } }
+}
+
+fn update_velocity(ctx: Ctx) -> Result<(), SystemError> {
+    let mut moving = ctx.world.query::<(Mut<Transform>, Velocity)>()?;
+    let time = ctx.resources.get::<Time>().to_err()?;
+    for (_, (t, vel)) in moving.iter() {
+        t.position += vel.v * time.delta_time();
+    }
+    Ok(())
+}
+
+#[derive(Debug, Component)]
+struct Projectile {
+    time: f32,
+}
+
+impl Projectile {
+    fn new(time: f32) -> Self { Self { time } }
+}
+
+fn update_projectile(ctx: Ctx) -> Result<(), SystemError> {
+    let projectiles_to_remove = {
+        let mut proj = ctx.world.query::<Mut<Projectile>>()?;
+        let time = ctx.resources.get::<Time>().to_err()?;
+        proj.iter().filter_map(|(e, p)| {
+            p.time -= time.delta_time();
+            if p.time <= 0.0 { Some(e) } else { None }
+        }).collect::<Vec<_>>()
+    };
+    for p in projectiles_to_remove {
+        ctx.world.delete(p)?;
+    }
+    Ok(())
+}
+
+fn spawn_projectile(ctx: Ctx) -> Result<(), SystemError> {
+    let mesh_handle = ctx.assets.load::<Mesh>("Cube@test.obj#mesh", ctx.resources)?;
+    let material_handle =
+        ctx.assets.load::<Material>("@lit.material.ron#material", ctx.resources)?;
+    let input = ctx.resources.get::<Input>().to_err()?;
+    let mut cameras = ctx.world.query::<(Transform, CameraController)>()?;
+    for (_, (transform, _)) in cameras.iter() {
+        if input.keys.pressed("w") {
+            ctx.world.spawn((
+                Transform::new(transform.position, Vec3f::ONE * 0.2, Quat::IDENTITY),
+                MeshRenderer::new(mesh_handle, material_handle),
+                Velocity::new(Vec3f::FORWARD * transform.rotation * 3.0),
+                Projectile::new(6.0),
+            ))?;
         }
     }
     Ok(())
@@ -123,10 +190,13 @@ fn main() -> Result<(), SystemError> {
     app.assets.add_asset("@test.png#texture")?;
     app.assets.add_asset("@lit.material.ron#material")?;
     app.assets.add_asset("Cube@test.obj#mesh")?;
+    app.systems.add(SystemTrigger::Update, camera_controller);
+    app.systems.add(SystemTrigger::Update, update_velocity);
+    app.systems.add(SystemTrigger::Update, update_projectile);
+    app.systems.add(SystemTrigger::Update, spawn_projectile);
     app.systems.add_bundle(GraphicsBundle::<VulkanBackend>::default());
     app.systems.add_bundle(InputBundle);
     app.systems.add_bundle(TimeBundle);
     app.systems.add(SystemTrigger::LateStart, game_startup);
-    app.systems.add(SystemTrigger::Update, camera_controller);
     app.execute()
 }
