@@ -3,29 +3,20 @@
 use std::random::random;
 
 use parsec_engine::{
-    app::App,
-    assets::core::{
+    app::App, assets::core::{
         material::{Material, ron::MaterialRonFileHandler},
         mesh::{Mesh, obj::ObjFileHandler},
         shader::file_handler::{FragmentShaderFileHandler, VertexShaderFileHandler},
         texture::png::PngFileHandler,
-    },
-    ctx::Ctx,
-    ecs::{
+    }, ctx::Ctx, ecs::{
         system::SystemTrigger,
         world::{component::Component, query::Mut},
-    },
-    error::{NoneToErr, SystemError},
-    graphics::window::Window,
-    input::{Input, InputBundle},
-    math::{quat::Quat, vec::Vec3f},
-    renderer::{
+    }, error::{NoneToErr, SystemError}, graphics::window::Window, input::{Input, InputBundle}, math::{quat::Quat, vec::Vec3f}, physics::{Acceleration, GravityBody, Mass, PhysicsBundle, Velocity}, renderer::{
         components::{
             camera::Camera, light::Light, mesh_renderer::MeshRenderer, transform::Transform,
         },
         graphics_bundle::GraphicsBundle,
-    },
-    time::{Time, TimeBundle},
+    }, time::{Time, TimeBundle},
 };
 use parsec_engine_vulkan::VulkanBackend;
 
@@ -39,13 +30,17 @@ fn game_startup(ctx: Ctx) -> Result<(), SystemError> {
         Transform::new(Vec3f::BACK, Vec3f::ZERO, Quat::IDENTITY),
         CameraController { yaw: 0.0, target_yaw: 0.0, pitch: 0.0, target_pitch: 0.0, fov: 40.0 },
     ))?;
-    for _ in 0..100 {
+    for _ in 0..1 {
         let x: f32 = (random::<u32>(..) % 100) as f32 / 10.0 - 5.0;
         let y: f32 = (random::<u32>(..) % 100) as f32 / 10.0 - 5.0;
         let z: f32 = (random::<u32>(..) % 100) as f32 / 10.0 - 5.0;
         ctx.world.spawn((
             Transform::new(Vec3f::new(x, y, z), Vec3f::ONE * 0.5, Quat::IDENTITY),
             MeshRenderer::new(mesh_handle, material_handle),
+            Mass(10.0),
+            Velocity(Vec3f::ZERO),
+            Acceleration(Vec3f::ZERO),
+            GravityBody::new(true, true),
         ))?;
     }
     ctx.world.spawn((
@@ -118,24 +113,6 @@ fn camera_controller(ctx: Ctx) -> Result<(), SystemError> {
 }
 
 #[derive(Debug, Component)]
-struct Velocity {
-    v: Vec3f,
-}
-
-impl Velocity {
-    fn new(v: Vec3f) -> Self { Self { v } }
-}
-
-fn update_velocity(ctx: Ctx) -> Result<(), SystemError> {
-    let mut moving = ctx.world.query::<(Mut<Transform>, Velocity)>()?;
-    let time = ctx.resources.get::<Time>().to_err()?;
-    for (_, (t, vel)) in moving.iter() {
-        t.position += vel.v * time.delta_time();
-    }
-    Ok(())
-}
-
-#[derive(Debug, Component)]
 struct Projectile {
     time: f32,
 }
@@ -170,8 +147,11 @@ fn spawn_projectile(ctx: Ctx) -> Result<(), SystemError> {
             ctx.world.spawn((
                 Transform::new(transform.position, Vec3f::ONE * 0.2, Quat::IDENTITY),
                 MeshRenderer::new(mesh_handle, material_handle),
-                Velocity::new(Vec3f::FORWARD * transform.rotation * 3.0),
-                Projectile::new(6.0),
+                Velocity(Vec3f::FORWARD * transform.rotation),
+                Acceleration(Vec3f::ZERO),
+                Mass(1.0),
+                GravityBody::new(true, true),
+                Projectile::new(30.0),
             ))?;
         }
     }
@@ -190,13 +170,13 @@ fn main() -> Result<(), SystemError> {
     app.assets.add_asset("@test.png#texture")?;
     app.assets.add_asset("@lit.material.ron#material")?;
     app.assets.add_asset("Cube@test.obj#mesh")?;
-    app.systems.add(SystemTrigger::Update, camera_controller);
-    app.systems.add(SystemTrigger::Update, update_velocity);
-    app.systems.add(SystemTrigger::Update, update_projectile);
-    app.systems.add(SystemTrigger::Update, spawn_projectile);
     app.systems.add_bundle(GraphicsBundle::<VulkanBackend>::default());
     app.systems.add_bundle(InputBundle);
     app.systems.add_bundle(TimeBundle);
+    app.systems.add_bundle(PhysicsBundle);
+    app.systems.add(SystemTrigger::Update, camera_controller);
+    app.systems.add(SystemTrigger::Update, update_projectile);
+    app.systems.add(SystemTrigger::Update, spawn_projectile);
     app.systems.add(SystemTrigger::LateStart, game_startup);
     app.execute()
 }
