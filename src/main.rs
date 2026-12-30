@@ -1,22 +1,32 @@
-#![feature(random)]
-
-use std::random::random;
-
 use parsec_engine::{
-    app::App, assets::core::{
+    app::App,
+    assets::core::{
         material::{Material, ron::MaterialRonFileHandler},
         mesh::{Mesh, obj::ObjFileHandler},
         shader::file_handler::{FragmentShaderFileHandler, VertexShaderFileHandler},
         texture::png::PngFileHandler,
-    }, ctx::Ctx, ecs::{
+    },
+    ctx::Ctx,
+    ecs::{
         system::SystemTrigger,
         world::{component::Component, query::Mut},
-    }, error::{NoneToErr, SystemError}, graphics::window::Window, input::{Input, InputBundle}, math::{quat::Quat, vec::Vec3f}, physics::{Acceleration, GravityBody, Mass, PhysicsBundle, Velocity}, renderer::{
+    },
+    error::{NoneToErr, SystemError},
+    graphics::window::Window,
+    input::{Input, InputBundle},
+    math::{
+        position::Position,
+        quat::Quat,
+        vec::{Vec3d, Vec3f},
+    },
+    physics::{Acceleration, GravityBody, Mass, PhysicsBundle, Velocity},
+    renderer::{
         components::{
             camera::Camera, light::Light, mesh_renderer::MeshRenderer, transform::Transform,
         },
         graphics_bundle::GraphicsBundle,
-    }, time::{Time, TimeBundle},
+    },
+    time::{Time, TimeBundle},
 };
 use parsec_engine_vulkan::VulkanBackend;
 
@@ -27,24 +37,19 @@ fn game_startup(ctx: Ctx) -> Result<(), SystemError> {
 
     ctx.world.spawn((
         Camera::new(40.0_f32.to_radians(), 0.1, 100.0),
-        Transform::new(Vec3f::BACK, Vec3f::ZERO, Quat::IDENTITY),
+        Transform::new(Position::new_vec3f(Vec3f::BACK), Vec3f::ZERO, Quat::IDENTITY),
         CameraController { yaw: 0.0, target_yaw: 0.0, pitch: 0.0, target_pitch: 0.0, fov: 40.0 },
     ))?;
-    for _ in 0..1 {
-        let x: f32 = (random::<u32>(..) % 100) as f32 / 10.0 - 5.0;
-        let y: f32 = (random::<u32>(..) % 100) as f32 / 10.0 - 5.0;
-        let z: f32 = (random::<u32>(..) % 100) as f32 / 10.0 - 5.0;
-        ctx.world.spawn((
-            Transform::new(Vec3f::new(x, y, z), Vec3f::ONE * 0.5, Quat::IDENTITY),
-            MeshRenderer::new(mesh_handle, material_handle),
-            Mass(10.0),
-            Velocity(Vec3f::ZERO),
-            Acceleration(Vec3f::ZERO),
-            GravityBody::new(true, true),
-        ))?;
-    }
     ctx.world.spawn((
-        Transform::new(Vec3f::ONE * 20.0, Vec3f::ONE, Quat::IDENTITY),
+        Transform::new(Position::new_vec3f(Vec3f::ZERO), Vec3f::ONE * 2.0, Quat::IDENTITY),
+        MeshRenderer::new(mesh_handle, material_handle),
+        Mass(10.0),
+        Velocity(Vec3d::ZERO),
+        Acceleration(Vec3d::ZERO),
+        GravityBody::new(true, true),
+    ))?;
+    ctx.world.spawn((
+        Transform::new(Position::new_vec3f(Vec3f::ONE * 20.0), Vec3f::ONE, Quat::IDENTITY),
         Light::new(
             Vec3f::new(-1.0, -1.0, -1.0).normalize(),
             Vec3f::new(-1.0, 1.0, -1.0).normalize(),
@@ -125,10 +130,12 @@ fn update_projectile(ctx: Ctx) -> Result<(), SystemError> {
     let projectiles_to_remove = {
         let mut proj = ctx.world.query::<Mut<Projectile>>()?;
         let time = ctx.resources.get::<Time>().to_err()?;
-        proj.iter().filter_map(|(e, p)| {
-            p.time -= time.delta_time();
-            if p.time <= 0.0 { Some(e) } else { None }
-        }).collect::<Vec<_>>()
+        proj.iter()
+            .filter_map(|(e, p)| {
+                p.time -= time.delta_time();
+                if p.time <= 0.0 { Some(e) } else { None }
+            })
+            .collect::<Vec<_>>()
     };
     for p in projectiles_to_remove {
         ctx.world.delete(p)?;
@@ -147,8 +154,8 @@ fn spawn_projectile(ctx: Ctx) -> Result<(), SystemError> {
             ctx.world.spawn((
                 Transform::new(transform.position, Vec3f::ONE * 0.2, Quat::IDENTITY),
                 MeshRenderer::new(mesh_handle, material_handle),
-                Velocity(Vec3f::FORWARD * transform.rotation),
-                Acceleration(Vec3f::ZERO),
+                Velocity((Vec3f::FORWARD * transform.rotation * 2.0).to_vec3d()),
+                Acceleration(Vec3d::ZERO),
                 Mass(1.0),
                 GravityBody::new(true, true),
                 Projectile::new(30.0),
